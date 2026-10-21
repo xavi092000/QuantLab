@@ -7,15 +7,19 @@
 > monitoring.**
 
 ![Python](https://img.shields.io/badge/Python-3.11-blue)
-![FastAPI](https://img.shields.io/badge/FastAPI-Production-green)
+![FastAPI](https://img.shields.io/badge/FastAPI-API-green)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-blue)
 ![Docker](https://img.shields.io/badge/Docker-Ready-blue)
 ![Streamlit](https://img.shields.io/badge/Streamlit-Dashboard-red)
 
 
+## Evidence and scope
+
+This is a research and paper-trading portfolio project. Screenshots and saved results are historical examples, not a currently hosted service or proof of profitability. [Public CI runs](https://github.com/xavi092000/QuantLab/actions) provide dated software-check results; they do not validate trading performance. The current limitations and productionization roadmap below define the remaining work.
+
 ## Dashboard Preview
 
-QuantLab now includes a production-ready Streamlit dashboard connected directly to the live orchestration pipeline and PostgreSQL research database.
+QuantLab now includes a Streamlit research dashboard connected directly to the live orchestration pipeline and PostgreSQL research database.
 
 The dashboard exposes every stage of the AI decision lifecycle:
 
@@ -78,12 +82,12 @@ Operational monitoring for inference latency, benchmark verification, data fresh
 | Metric | Value |
 |---------|------:|
 | AI Pipeline Stages | 17 |
-| Python Modules | 152 |
+| Python Modules | See the repository tree for the current scope |
 | Dashboard Pages | 6 |
-| Unit Tests | 28 / 28 PASS |
+| Tests | See the public GitHub Actions runs for dated results |
 | Live Assets | 5 |
 | FastAPI Service | Included |
-| Streamlit Dashboard | Production-ready |
+| Streamlit Dashboard | Research interface; no hosted availability claim |
 
 ---
 
@@ -148,7 +152,7 @@ flowchart TD
 
 ## Repository Overview
 
--   152 Python modules
+-   Modular Python implementation
 -   FastAPI service
 -   PostgreSQL persistence
 -   Streamlit dashboard

@@ -1,4 +1,4 @@
-from typing import Any
+﻿from typing import Any
 
 import psycopg2
 
@@ -30,7 +30,6 @@ def calculate_raw_score(
     ml_vote: str,
     predicted_return: float,
 ) -> float:
-    """Calculate the portfolio-ranking score for one BUY candidate."""
     score = BASE_SCORE
     score += STRATEGY_SCORES.get(strategy, 0.0)
     score += ML_VOTE_SCORES.get(ml_vote, 0.0)
@@ -43,17 +42,25 @@ def calculate_raw_score(
 
 def build_allocations(
     candidates: list[dict[str, Any]],
+    available_exposure_pct: float,
 ) -> tuple[list[dict[str, Any]], float]:
-    """Allocate exposure proportionally while respecting portfolio limits."""
-    total_score = sum(candidate["raw_score"] for candidate in candidates)
+
+    if available_exposure_pct <= 0 or not candidates:
+        return [], max(100.0 - MAX_TOTAL_EXPOSURE_PCT, 0.0)
+
+    total_score = sum(
+        candidate["raw_score"]
+        for candidate in candidates
+    )
 
     allocated_candidates: list[dict[str, Any]] = []
 
     for candidate in candidates:
+
         if total_score > 0:
             allocation_pct = (
                 candidate["raw_score"] / total_score
-            ) * MAX_TOTAL_EXPOSURE_PCT
+            ) * available_exposure_pct
         else:
             allocation_pct = 0.0
 
@@ -76,22 +83,19 @@ def build_allocations(
             }
         )
 
-    total_allocated_pct = sum(
+    newly_allocated_pct = sum(
         candidate["allocation_pct"]
         for candidate in allocated_candidates
     )
 
-    cash_remaining_pct = max(
-        100.0 - total_allocated_pct,
-        0.0,
-    )
-
-    return allocated_candidates, cash_remaining_pct
+    return allocated_candidates, newly_allocated_pct
 
 
 def main() -> None:
+
     with psycopg2.connect(**DB_CONFIG) as conn:
         with conn.cursor() as cursor:
+
             cursor.execute(
                 """
                 CREATE TABLE IF NOT EXISTS portfolio_construction_results (
@@ -110,11 +114,53 @@ def main() -> None:
                 """
             )
 
-            # The table represents the latest portfolio snapshot.
-            # A future version can add run_id for historical snapshots.
             cursor.execute(
                 "TRUNCATE TABLE portfolio_construction_results;"
             )
+
+            # ----------------------------------------------------------
+            # EXISTING PORTFOLIO STATE
+            # ----------------------------------------------------------
+
+            cursor.execute(
+                """
+                SELECT
+                    COALESCE(SUM(position_size_usd), 0)
+                FROM paper_positions
+                WHERE position_status = 'OPEN';
+                """
+            )
+
+            open_exposure_usd = float(cursor.fetchone()[0] or 0.0)
+
+            open_exposure_pct = (
+                open_exposure_usd
+                / PORTFOLIO_VALUE_USD
+                * 100.0
+            )
+
+            available_exposure_pct = max(
+                MAX_TOTAL_EXPOSURE_PCT - open_exposure_pct,
+                0.0,
+            )
+
+            # Symbols already owned must not consume new allocation.
+            cursor.execute(
+                """
+                SELECT symbol
+                FROM paper_positions
+                WHERE position_status = 'OPEN';
+                """
+            )
+
+            open_symbols = {
+                row[0]
+                for row in cursor.fetchall()
+            }
+
+            # ----------------------------------------------------------
+            # NEW BUY CANDIDATES
+            # ----------------------------------------------------------
 
             cursor.execute(
                 """
@@ -140,6 +186,10 @@ def main() -> None:
                 ml_vote,
                 predicted_return,
             ) in buy_rows:
+
+                if symbol in open_symbols:
+                    continue
+
                 pred_return = (
                     float(predicted_return)
                     if predicted_return is not None
@@ -161,11 +211,25 @@ def main() -> None:
                     }
                 )
 
-            allocated_candidates, cash_remaining_pct = (
-                build_allocations(candidates)
+            allocated_candidates, newly_allocated_pct = (
+                build_allocations(
+                    candidates=candidates,
+                    available_exposure_pct=available_exposure_pct,
+                )
+            )
+
+            projected_exposure_pct = min(
+                open_exposure_pct + newly_allocated_pct,
+                100.0,
+            )
+
+            cash_remaining_pct = max(
+                100.0 - projected_exposure_pct,
+                0.0,
             )
 
             for item in allocated_candidates:
+
                 cursor.execute(
                     """
                     INSERT INTO portfolio_construction_results (
@@ -197,16 +261,46 @@ def main() -> None:
             print("==============================")
             print("PORTFOLIO CONSTRUCTION ENGINE")
             print("==============================")
-            print("BUY assets:", len(allocated_candidates))
-            print("Portfolio value:", PORTFOLIO_VALUE_USD)
-            print("Max total exposure %:", MAX_TOTAL_EXPOSURE_PCT)
+
             print(
-                "Max asset allocation %:",
-                MAX_ASSET_ALLOCATION_PCT,
+                "Portfolio value:",
+                f"${PORTFOLIO_VALUE_USD:,.2f}",
             )
+
             print(
-                "Cash remaining %:",
-                round(cash_remaining_pct, 2),
+                "Existing open exposure:",
+                f"${open_exposure_usd:,.2f}",
+                f"({open_exposure_pct:.2f}%)",
+            )
+
+            print(
+                "Maximum total exposure:",
+                f"{MAX_TOTAL_EXPOSURE_PCT:.2f}%",
+            )
+
+            print(
+                "Exposure available for new trades:",
+                f"{available_exposure_pct:.2f}%",
+            )
+
+            print(
+                "New exposure proposed:",
+                f"{newly_allocated_pct:.2f}%",
+            )
+
+            print(
+                "Projected total exposure:",
+                f"{projected_exposure_pct:.2f}%",
+            )
+
+            print(
+                "Cash remaining:",
+                f"{cash_remaining_pct:.2f}%",
+            )
+
+            print(
+                "New BUY candidates:",
+                len(allocated_candidates),
             )
 
             cursor.execute(
@@ -229,8 +323,7 @@ def main() -> None:
 
             if not rows:
                 print(
-                    "No BUY assets. "
-                    "Portfolio remains 100% cash."
+                    "No new BUY allocation available this cycle."
                 )
 
             for row in rows:
@@ -248,5 +341,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-
-

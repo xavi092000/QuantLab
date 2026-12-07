@@ -46,7 +46,7 @@ def build_allocations(
 ) -> tuple[list[dict[str, Any]], float]:
 
     if available_exposure_pct <= 0 or not candidates:
-        return [], max(100.0 - MAX_TOTAL_EXPOSURE_PCT, 0.0)
+        return [], 0.0
 
     total_score = sum(
         candidate["raw_score"]

@@ -8,6 +8,7 @@ from configs.database import DB_CONFIG
 
 MAX_PRICE_AGE_SECONDS = 300
 EXIT_SLIPPAGE_PCT = 0.05
+ENTRY_TRANSACTION_COST_PCT = 0.02
 EXIT_TRANSACTION_COST_PCT = 0.02
 
 
@@ -51,9 +52,32 @@ def calculate_exit(
         gross_exit_value_usd - exit_transaction_cost_usd
     )
 
-    initial_value_usd = quantity * entry_price
-    gross_pnl_usd = gross_exit_value_usd - initial_value_usd
-    net_pnl_usd = net_exit_value_usd - initial_value_usd
+    # quantity was purchased with the investable amount after the
+    # entry transaction cost was deducted by trade_execution_engine.
+    # Recover the original allocated capital so that net P&L includes
+    # BOTH entry and exit transaction costs.
+    investable_entry_value_usd = quantity * entry_price
+
+    entry_transaction_cost_usd = (
+        investable_entry_value_usd
+        * ENTRY_TRANSACTION_COST_PCT
+        / (100.0 - ENTRY_TRANSACTION_COST_PCT)
+    )
+
+    initial_value_usd = (
+        investable_entry_value_usd
+        + entry_transaction_cost_usd
+    )
+
+    gross_pnl_usd = (
+        gross_exit_value_usd
+        - investable_entry_value_usd
+    )
+
+    net_pnl_usd = (
+        net_exit_value_usd
+        - initial_value_usd
+    )
 
     pnl_pct = (
         net_pnl_usd / initial_value_usd * 100.0

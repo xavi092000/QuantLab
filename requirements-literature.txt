@@ -1,0 +1,16 @@
+# Optional QuantMind integration for the QuantLab `literature/` module.
+#
+# Install with:
+#   pip install -r requirements-literature.txt
+#
+# QuantMind is optional: `literature/` falls back to a dependency-free,
+# deterministic BM25 backend when it is absent, so tests and the demo run
+# offline without this file. Installing it enables the QuantMind sentence
+# splitter and LlamaIndex BM25 retriever (local, no embeddings, no network).
+#
+# NOTE: QuantMind's semantic library search and paper flow additionally require
+# OPENAI_API_KEY and LLAMA_CLOUD_API_KEY and incur paid API cost. Those paths
+# are never triggered by `literature/`; only the local BM25/splitter path is used.
+#
+# Pinned to master commit 10e9dbd0c7254edc5a091b852122ebe72e06092a (version 0.2.0).
+quantmind @ git+https://github.com/LLMQuant/quant-mind.git@10e9dbd0c7254edc5a091b852122ebe72e06092a
